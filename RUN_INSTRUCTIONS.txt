@@ -1,0 +1,54 @@
+Energy Sustainability Program - Quick Run Guide
+==============================================
+
+What this project does
+----------------------
+This program checks whether U.S. energy use is getting more sustainable over time.
+It compares renewable vs fossil fuel consumption and creates charts + cleaned output files.
+
+Files you need
+--------------
+1) Script: energy_sustainability_analysis.py
+2) Dataset CSV:
+   c:\Users\esant\Downloads\Table_1.1_Primary_Energy_Overview_CSV.csv
+
+How to run (PowerShell)
+-----------------------
+Open PowerShell in this folder:
+c:\Users\esant\OneDrive\Documents\Linux Class Project
+
+Run with default input/output:
+python energy_sustainability_analysis.py
+
+Run with custom paths:
+python energy_sustainability_analysis.py --input "c:\path\to\your_file.csv" --output-dir "output"
+
+What gets created
+-----------------
+Inside output\:
+- processed_energy_metrics.csv
+- annual_energy_summary.csv
+
+Inside output\figures\:
+- 01_renewable_vs_fossil_trend.png
+- 02_share_trend.png
+- 03_sustainability_score_trend.png
+- 04_source_breakdown_stacked_area.png
+- 05_yoy_change_bars.png
+
+Notebook (for demo/class)
+-------------------------
+Open:
+- energy_sustainability_analysis.ipynb
+
+You can run all cells top-to-bottom to regenerate results and display charts in notebook form.
+
+Metric used
+-----------
+Sustainability Score = Renewable Share (%)
+= renewable / (renewable + fossil) * 100
+
+Troubleshooting
+---------------
+If Python says modules are missing, install:
+python -m pip install pandas numpy matplotlib seaborn jupyter
