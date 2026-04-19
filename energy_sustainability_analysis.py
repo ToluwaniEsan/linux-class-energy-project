@@ -18,6 +18,26 @@ REQUIRED_COLUMNS = {
     "Total Primary Energy Consumption": "total_primary_cons",
 }
 
+DATA_FILENAME = "Table_1.1_Primary_Energy_Overview_CSV.csv"
+
+
+def resolve_default_input_path() -> Path:
+    """Prefer CSV next to this script, then ~/Downloads (cross-platform)."""
+    script_dir = Path(__file__).resolve().parent
+    candidates = [
+        script_dir / DATA_FILENAME,
+        Path.home() / "Downloads" / DATA_FILENAME,
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    raise FileNotFoundError(
+        f"Could not find {DATA_FILENAME}. Place it in:\n"
+        f"  - {candidates[0]}\n"
+        f"  - {candidates[1]}\n"
+        "Or pass an explicit path: python energy_sustainability_analysis.py --input <path>"
+    )
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -26,8 +46,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         type=Path,
-        default=Path(r"c:\Users\esant\Downloads\Table_1.1_Primary_Energy_Overview_CSV.csv"),
-        help="Path to the input CSV file.",
+        default=None,
+        help="Path to the input CSV file (default: same folder as script, else Downloads).",
     )
     parser.add_argument(
         "--output-dir",
@@ -77,7 +97,6 @@ def compute_metrics(monthly_df: pd.DataFrame) -> pd.DataFrame:
 
     df["renewable_share_pct"] = (df["renewable_cons"] / df["tracked_total_cons"]) * 100
     df["fossil_share_pct"] = (df["fossil_cons"] / df["tracked_total_cons"]) * 100
-    df["sustainability_score"] = df["renewable_share_pct"]
 
     # Year-over-year monthly percent changes (same month prior year).
     df["renewable_yoy_pct"] = df["renewable_cons"].pct_change(periods=12) * 100
@@ -97,7 +116,6 @@ def build_annual_summary(metrics_df: pd.DataFrame) -> pd.DataFrame:
             total_primary_cons=("total_primary_cons", "mean"),
             renewable_share_pct=("renewable_share_pct", "mean"),
             fossil_share_pct=("fossil_share_pct", "mean"),
-            sustainability_score=("sustainability_score", "mean"),
         )
         .sort_values("year")
     )
@@ -159,35 +177,35 @@ def plot_share_trend(metrics_df: pd.DataFrame, figures_dir: Path) -> None:
     plt.close(fig)
 
 
-def plot_sustainability_score(annual_df: pd.DataFrame, figures_dir: Path) -> None:
+def plot_annual_renewable_share(annual_df: pd.DataFrame, figures_dir: Path) -> None:
     fig, ax = plt.subplots()
     ax.plot(
         annual_df["year"],
-        annual_df["sustainability_score"],
+        annual_df["renewable_share_pct"],
         marker="o",
         linewidth=2.2,
         color="#2a9d8f",
     )
-    ax.set_title("Annual Sustainability Score Trend")
+    ax.set_title("Annual average renewable share of (renewable + fossil)")
     ax.set_xlabel("Year")
-    ax.set_ylabel("Sustainability Score (Renewable Share %)")
+    ax.set_ylabel("Renewable share (%)")
 
     first = annual_df.iloc[0]
     last = annual_df.iloc[-1]
     ax.annotate(
-        f"Start: {first['sustainability_score']:.1f}",
-        xy=(first["year"], first["sustainability_score"]),
+        f"Start: {first['renewable_share_pct']:.1f}%",
+        xy=(first["year"], first["renewable_share_pct"]),
         xytext=(10, 10),
         textcoords="offset points",
     )
     ax.annotate(
-        f"Latest: {last['sustainability_score']:.1f}",
-        xy=(last["year"], last["sustainability_score"]),
+        f"Latest: {last['renewable_share_pct']:.1f}%",
+        xy=(last["year"], last["renewable_share_pct"]),
         xytext=(10, -18),
         textcoords="offset points",
     )
     fig.tight_layout()
-    fig.savefig(figures_dir / "03_sustainability_score_trend.png")
+    fig.savefig(figures_dir / "03_annual_renewable_share.png")
     plt.close(fig)
 
 
@@ -221,9 +239,9 @@ def plot_yoy_change_bars(annual_df: pd.DataFrame, figures_dir: Path) -> None:
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_xticks(x)
     ax.set_xticklabels(yoy["year"].astype(str), rotation=90)
-    ax.set_title("Year-over-Year Consumption Change")
+    ax.set_title("YoY change in annual average monthly consumption (vs prior year)")
     ax.set_xlabel("Year")
-    ax.set_ylabel("YoY Change (%)")
+    ax.set_ylabel("YoY change (%, on yearly means)")
     ax.legend()
     fig.tight_layout()
     fig.savefig(figures_dir / "05_yoy_change_bars.png")
@@ -251,7 +269,7 @@ def run_analysis(input_path: Path, output_dir: Path) -> dict:
     setup_plot_style()
     plot_trend_lines(metrics, figures_dir)
     plot_share_trend(metrics, figures_dir)
-    plot_sustainability_score(annual, figures_dir)
+    plot_annual_renewable_share(annual, figures_dir)
     plot_source_breakdown_area(annual, figures_dir)
     plot_yoy_change_bars(annual, figures_dir)
 
@@ -265,19 +283,23 @@ def run_analysis(input_path: Path, output_dir: Path) -> dict:
         "figures_dir": figures_dir,
         "start_year": int(annual["year"].min()),
         "end_year": int(annual["year"].max()),
-        "start_score": float(annual.iloc[0]["sustainability_score"]),
-        "end_score": float(annual.iloc[-1]["sustainability_score"]),
+        "start_renewable_pct": float(annual.iloc[0]["renewable_share_pct"]),
+        "end_renewable_pct": float(annual.iloc[-1]["renewable_share_pct"]),
     }
 
 
 def main() -> None:
     args = parse_args()
-    results = run_analysis(args.input, args.output_dir)
+    input_path = args.input if args.input is not None else resolve_default_input_path()
+    results = run_analysis(input_path, args.output_dir)
     print("Sustainability analysis complete.")
     print(f"Monthly rows: {results['rows_monthly']}")
     print(f"Annual rows: {results['rows_annual']}")
     print(f"Year range: {results['start_year']} - {results['end_year']}")
-    print(f"Sustainability score: {results['start_score']:.2f} -> {results['end_score']:.2f}")
+    print(
+        f"Renewable share (annual avg %): {results['start_renewable_pct']:.2f} -> "
+        f"{results['end_renewable_pct']:.2f}"
+    )
     print(f"Processed monthly CSV: {results['monthly_csv']}")
     print(f"Processed annual CSV: {results['annual_csv']}")
     print(f"Figures directory: {results['figures_dir']}")
